@@ -171,7 +171,7 @@ const RAY=['#5dff9a','#e4ff5c','#ffb347'],RAYSP=560;
 function nextSpell(b){if(!b.bag.length)b.bag=Object.keys(SPELL);return b.bag.splice(Math.random()*b.bag.length|0,1)[0]}
 const KEYS=Object.keys(WP),TKEYS=KEYS.filter(k=>!WP[k].king),C={};
 let balls=[],arrows=[],bombs=[],parts=[],texts=[],rings=[],tracers=[],cans=[];
-const DEF={dagger:1.04,lance:0.99,bow:1.01,bomb:0.95,cannon:0.97,xbow:0.96,staff:0.99,whisk:1.01,ray:0.99,mace:0.95,spear:0.99,lasso:0.96};for(const k in DEF)WP[k].def=DEF[k];
+const DEF={dagger:1.2,lance:1.03,bow:0.78,bomb:0.76,cannon:0.75,xbow:0.75,staff:0.77,whisk:1.28,ray:0.76,mace:0.94,spear:1.2,lasso:0.96,rapier:1.48,sword:1.32,scythe:1.22,katana:1.28,axe:1.32,pan:1.23,shotgun:0.91,blowgun:0.78,revolver:0.79,gatling:0.78,saw:0.78};for(const k in DEF)WP[k].def=DEF[k];
 // season 4 balance: damage multipliers vs melee (am) and ranged (ar)
 
 let MODE='solo',forceSolo=false,phase='idle',speed=1,freeze=0,shake=0,koT=0,acc=0,last=0,T=0;
@@ -222,6 +222,7 @@ function fx(dt){for(const L of[parts,texts,rings,tracers,cans])for(let i=L.lengt
 /* ---------- damage ---------- */
 function hurt(v,d,kx,ky,col,px,py){
  if(phase!=='fight'||v.hp<=0)return;
+ if(v.lz){ring(v.x,v.y,v.r,v.r+14,.18,'#fff');spark(px,py,3,'#fff',160);return}
  if(v.k==='gatling'&&d>=1.5)v.gh*=.5;
  d*=v.w.def||1;if(km(v)){d*=.7;kx*=.5;ky*=.5}
  v.hp=Math.max(0,v.hp-d);v.hurt=.12;v.vx+=kx/Math.sqrt(v.m);v.vy+=ky/Math.sqrt(v.m);
@@ -244,7 +245,7 @@ function over(){phase='over';const w=balls.find(b=>b.hp>0)||balls[0];
 function near(s,x,y){let best=null,bd=1e9;for(const o of balls)if(o.s!==s&&o.hp>0){const d=Math.hypot(o.x-x,o.y-y)-o.r;if(d<bd){bd=d;best=o}}return best||balls.find(o=>o.s!==s)}
 const foe=b=>near(b.s,b.x,b.y);
 /* ---------- AI ---------- */
-function dash(b,x,y){const l=Math.hypot(x,y)||1,v=320/Math.pow(b.m,.7);b.vx+=x/l*v;b.vy+=y/l*v;b.dash=.3;b.dashCD=b.k==='dagger'?rnd(.9,1.8):b.w.melee?rnd(1.3,2.6):rnd(2,4);spark(b.x,b.y,8,'#fff',140)}
+function dash(b,x,y){const l=Math.hypot(x,y)||1,v=320/Math.pow(b.m,.7)*(b.w.melee?1.4:1.2);b.vx+=x/l*v;b.vy+=y/l*v;b.dash=.3;b.dashCD=b.k==='dagger'?rnd(.5,1):b.w.melee?rnd(.7,1.3):rnd(1.7,3.4);spark(b.x,b.y,8,'#fff',140)}
 const fold=(v,lo,hi)=>v<lo?Math.min(hi,2*lo-v):v>hi?Math.max(lo,2*hi-v):v;
 function lead(b,e,sp){let x=e.x,y=e.y;for(let i=0;i<4;i++){const t=Math.hypot(x-b.x,y-b.y)/sp*.8;x=fold(e.x+e.vx*t,e.r,W-e.r);y=fold(e.y+e.vy*t,e.r,H-e.r)}return[x,y]}
 function poly(...p){ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);ctx.closePath();ctx.fill()}
@@ -332,6 +333,20 @@ function openDir(b,e){
    sep=Math.min(sep,Math.hypot(cx-ex,cy-ey));cl+=clearance(cx,cy);blk+=Math.hypot(px-cx,py-cy)}
   const sc2=sep*1.2+cl*1.4-blk*1.5;if(sc2>bs){bs=sc2;bx=ux;by=uy}}
  return[bx,by]}
+// predicts a dash: 1 = blade will be on target on arrival, -1 = arrives misaligned, 2 = already in reach, 3 = far gap-closer, 0 = can't reach yet
+function lunge(b,e,ux,uy,v0){
+ const reach=b.r+e.r+len(b)+b.w.w/2,d0=Math.hypot(e.x-b.x,e.y-b.y);
+ if(d0<reach*.8)return 2;
+ const rg=(b.rage?(b.w.king?1.5:1.3):1)*(b.slow>0?.5:1),dvx=ux*v0,dvy=uy*v0;
+ const at=t=>{const f=(1-Math.exp(-1.5*t))/1.5;return[b.x+(b.vx+dvx)*f,b.y+(b.vy+dvy)*f,e.x+e.vx*f,e.y+e.vy*f]};
+ let ta=-1;
+ for(let t=.04;t<=.5;t+=.02){const p=at(t);if(Math.hypot(p[2]-p[0],p[3]-p[1])<reach*.9){ta=t;break}}
+ if(ta<0)return d0>reach+200?3:0;
+ for(let i=0;i<5;i++){const t=ta+i*.03,p=at(t),dd=Math.hypot(p[2]-p[0],p[3]-p[1]),brg=Math.atan2(p[3]-p[1],p[2]-p[0]);
+  const sp=b.k==='dagger'?3+29*Math.pow(clamp((250-dd)/170,0,1),2):b.sp;
+  const er=((b.ang+b.dir*sp*rg*t-brg+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
+  if(Math.abs(er)<.45)return 1}
+ return -1}
 function ai(b,e,dt){
  const w=b.w,dx=e.x-b.x,dy=e.y-b.y,d=Math.hypot(dx,dy)||1,nx=dx/d,ny=dy/d,rm=b.rage?1.3:1;
  b.strT-=dt;if(b.strT<0){b.str=-b.str;b.strT=rnd(1.2,3)}
@@ -348,12 +363,12 @@ function ai(b,e,dt){
  let ax,ay;
  if(w.melee){
   const t=Math.min(.45,d/280),px=e.x+e.vx*t-b.x,py=e.y+e.vy*t-b.y,pd=Math.hypot(px,py)||1,ux=px/pd,uy=py/pd;
-  const want=b.r+e.r+len(b)*({sword:.55,dagger:.1,lance:.75,scythe:.7,whisk:.4,spear:.8,mace:b.mc<.55?1.3:.45,katana:.6,axe:.6,rapier:.85,pan:.5}[b.k]),k=clamp((d-want)/45,-.35,1);
-  ax=ux*k-uy*b.str*.3;ay=uy*k+ux*b.str*.3;
+  const want=b.r+e.r+len(b)*({sword:.55,dagger:.1,lance:.75,scythe:.7,whisk:.4,spear:.8,mace:b.mc<.55?1.3:.45,katana:.6,axe:.6,rapier:.85,pan:.5}[b.k]),k=clamp((d-want)/30,b.k==='mace'?-.2:0,1);
+  ax=ux*k-uy*b.str*.12;ay=uy*k+ux*b.str*.12;
   if(b.k==='mace')b.mc=Math.min(1,b.mc+dt*rm/w.ct);
-  if(b.k==='katana'&&b.tq<=0&&d>70&&d<230){b.tq=4.5;b.lg=.4;b.dash=.3;b.vx+=ux*480;b.vy+=uy*480;tracers.push({x1:b.x,y1:b.y,x2:b.x+ux*110,y2:b.y+uy*110,l:.16,m:.16,c:sc(b)});spark(b.x,b.y,10,'#fff',220)}
+  if(b.k==='katana'&&b.tq<=0&&d>70&&d<230&&(lunge(b,e,ux,uy,480)>0||b.tq<-.6)){b.tq=4.5;b.lg=.4;b.dash=.3;b.vx+=ux*480;b.vy+=uy*480;tracers.push({x1:b.x,y1:b.y,x2:b.x+ux*110,y2:b.y+uy*110,l:.16,m:.16,c:sc(b)});spark(b.x,b.y,10,'#fff',220)}
   b.spin=b.k==='dagger'?3+29*Math.pow(clamp((250-d)/170,0,1),2):b.k==='mace'?w.spin+27*b.mc:w.spin;
-  if(b.dashCD<0){if(d>want+80&&(b.k!=='mace'||b.mc>.5))dash(b,ux,uy);else if(b.dashCD<-1.5)dash(b,-uy*b.str,ux*b.str)}
+  if(b.dashCD<0&&(b.k!=='mace'||b.mc>.5)){const L=lunge(b,e,ux,uy,320/Math.pow(b.m,.7)*1.4);if(L===1||L===3||(L===-1&&b.dashCD<-.8))dash(b,ux,uy)}
  }else{
   b.odT-=dt;if(b.odT<=0){b.odT=.05;const o=openDir(b,e);b.ox=o[0];b.oy=o[1]}
   const m=95,k=clamp((d-w.pref)/40,-1,1);
@@ -365,7 +380,7 @@ function ai(b,e,dt){
   }
   ax+=(clamp(m-b.x,0,m)-clamp(b.x-(W-m),0,m))/m*1.3;ay+=(clamp(m-b.y,0,m)-clamp(b.y-(H-m),0,m))/m*1.3;
   b.aim=Math.atan2(dy,dx);
-  if(b.dashCD<0){if(d<w.pref*.6||Math.random()<.02)dash(b,b.ox,b.oy)}
+  if(b.dashCD<0){if(d<w.pref*.75||Math.random()<.03)dash(b,b.ox,b.oy)}
   fire(b,e,d,rm,dt);
  }
  const l=Math.hypot(ax,ay);if(l>1){ax/=l;ay/=l}
@@ -374,7 +389,7 @@ function ai(b,e,dt){
 
 /* ---------- physics ---------- */
 function move(b,dt){
- const a=360/b.m*(b.rage?(b.w.king?1.5:1.3):1)*(b.w.melee?1.15:.75)*(b.slow>0?.45:1)*(b.k==='xbow'&&b.fcd<.7?.45:1),k=b.cs===2?1:Math.exp(-(b.shock>0?5:1.5)*dt);
+ const a=360/b.m*(b.rage?(b.w.king?1.5:1.3):1)*(b.w.melee?1.3:.75)*(b.slow>0?.45:1)*(b.k==='xbow'&&b.fcd<.7?.45:1),k=b.cs===2?1:Math.exp(-(b.shock>0?5:1.5)*dt);
  b.vx=(b.vx+b.ax*a*dt)*k;b.vy=(b.vy+b.ay*a*dt)*k;if(b.cs===1)b.vx=b.vy=0;
  b.x+=b.vx*dt;b.y+=b.vy*dt;
  let hv=0;const r=b.r,rest=b.cs===2?1:.8;
@@ -426,7 +441,7 @@ function strike(a,e){
  const hd=a.k!=='spear'||Math.hypot(qx-a.x,qy-a.y)>=a.r+len(a)*.62;
  const rm=a.rage?(a.w.king?1.7:1.3):1,dmg=(a.k==='mace'?a.w.dmg*(.12+.88*a.mc):a.w.dmg)*(hd?1:a.w.sh)*(1+.08*a.lvl)*rm*(ex?1.6:1)*(a.lg>0?1.8:1)*vs(a.w,e),dx=e.x-a.x,dy=e.y-a.y,l=Math.hypot(dx,dy)||1,nx=dx/l,ny=dy/l;
  const kb=(a.k==='mace'?a.w.kb*(.4+.6*a.mc):a.w.kb)*(hd?1:.5);a.hcd=a.w.hcd*(km(a)?.8:1);a.vx-=nx*kb*.12/a.m;a.vy-=ny*kb*.12/a.m;
- const dealt=Math.min(dmg,e.hp);hurt(e,dmg,nx*kb,ny*kb,sc(a),qx,qy);
+ const dealt=e.lz?0:Math.min(dmg,e.hp);hurt(e,dmg,nx*kb,ny*kb,sc(a),qx,qy);
  const ls=(a.w.ls||0)+(km(a)?.25:0);if(ls&&a.hp>0){const g=Math.min(a.max-a.hp,dealt*ls);if(g>.05){a.hp+=g;if(!a.w.king)a.rage=a.hp<a.max*.5;texts.push({x:a.x+rnd(-8,8),y:a.y-a.r-4,l:.9,m:.9,t:'+'+g.toFixed(1),c:'#2fbf71',s:14});hud()}}
  if(ex){spark(qx,qy,14,'#ff4d4d',320);ring(qx,qy,5,34,.3,'#ff4d4d')}
  if(a.lg>0){a.lg=0;spark(qx,qy,14,'#fff',340);ring(qx,qy,4,32,.25,'#fff')}
@@ -938,7 +953,7 @@ mace:{t:'The crusher',d:'Starts slow and spins faster the longer it goes without
 spear:{t:'The pointer',d:'A long, quick thruster that rewards good spacing. The spearhead hits hard, but the shaft only pokes.',
  m:['Hits with the spearhead (the outer 38% of its reach) deal full damage (10.4) and knockback (340), with a white flash.','Hits with the shaft deal only 55% damage (5.7) and half the knockback, so a foe that gets inside its reach is far less dangerous.','Reach of 66 px on a 0.24s cooldown, for a peak of 43.3 DPS if every hit lands on the head.','Holds the target at about 80% of its reach so the head, not the shaft, makes contact.','Medium body (mass 1) with a steady 10 rad/s sweep.']},
 lasso:{t:'The rodeo',d:'Ropes a foe, reels them in, whirls them overhead like a hammer throw, then lets go into a wall.',
- m:['Throws a loop at 520 px/s that flies up to 0.5s, reaching about 260 px. It catches the first enemy it touches for 1.2 damage. A miss costs a 2.4s cooldown.','Once caught, the foe is reeled in at 520 px/s until about 46 px of rope is left.','Then it swings the foe around its body, on a loose, wandering path instead of a clean circle, spinning faster from 3.5 to 12 rad/s over 0.9s. It lets go when the foe heads for a wall within 300 px (after at least 0.9s), or at 2.2s at the latest.','The release flings the foe 30% faster than the swing itself, up to about 1400 px/s (faster for big foes or in rage). Hitting the wall deals 6.6 damage (50% to 120% depending on speed), plus the usual wall slam, and leaves the foe dizzy at 45% speed for 1.2s.','A roped foe cannot fire, cast or launch, but melee weapons can still strike the lasso user if their reach is long enough. The rope snaps if the foe gets more than 380 px away.','The lasso user stands still while the rope is out. Rage makes the pull and the swing 30% faster.','Peak DPS counts one full rope cycle (about 4.6s): catch, slam and wall hit, then the cooldown.']},
+ m:['Throws a loop at 520 px/s that flies up to 0.5s, reaching about 260 px. It catches the first enemy it touches for 1.2 damage. A miss costs a 2.4s cooldown.','Once caught, the foe is reeled in at 520 px/s until about 46 px of rope is left.','Then it swings the foe around its body, on a loose, wandering path instead of a clean circle, spinning faster from 3.5 to 12 rad/s over 0.9s. It lets go when the foe heads for a wall within 300 px (after at least 0.9s), or at 2.2s at the latest.','The release flings the foe 30% faster than the swing itself, up to about 1400 px/s (faster for big foes or in rage). Hitting the wall deals 6.6 damage (50% to 120% depending on speed), plus the usual wall slam, and leaves the foe dizzy at 45% speed for 1.2s.','A roped foe cannot fire, cast or launch, and the lasso user takes no damage while the rope is holding a foe. The rope snaps if the foe gets more than 380 px away.','The lasso user stands still while the rope is out. Rage makes the pull and the swing 30% faster.','Peak DPS counts one full rope cycle (about 4.6s): catch, slam and wall hit, then the cooldown.']},
 katana:{t:'The quick draw',d:'A slender, fast blade that lunges through the enemy when it spots an opening.',
  m:['Fast 0.2s hit cooldown, 10.2 damage per hit and a long 54 px reach.','Quick draw: every 4.5s, when the enemy is 70 to 230 px away, it dashes straight at them.','The first hit within 0.4s of a dash deals 1.8x damage (18.4).','Spins at 9 rad/s on a light body (mass 0.95).']},
 axe:{t:'The executioner',d:'A heavy, slow chopper that finishes off wounded enemies.',
@@ -1002,7 +1017,7 @@ function tmRec(r,i,redWon){
  const m=TM.rounds[r][i],aw=redWon!==!!((m.wa+m.wb)&1),n=nd();aw?m.wa++:m.wb++;
  if(m.wa>=n||m.wb>=n){m.win=m.wa>=n?m.a:m.b;
   if(r<2){const x=TM.rounds[r+1][i>>1];if(i&1)x.b=m.win;else x.a=m.win}else TM.champ=m.win}}
-function tmForce(){const A=balls[0],B=balls[1],l=A.hp/A.max<=B.hp/B.max?A:B;hurt(l,l.hp,0,0,'#fff',l.x,l.y)}
+function tmForce(){const A=balls[0],B=balls[1],l=A.hp/A.max<=B.hp/B.max?A:B;if(l.lz)unrope(l,l.lz.e);hurt(l,l.hp,0,0,'#fff',l.x,l.y)}
 function tmSet(m){const sw=(m.wa+m.wb)&1;$('wr').value=sw?m.b:m.a;$('wb').value=sw?m.a:m.b}
 function tmSim(r,i){const m=TM.rounds[r][i];forceSolo=true;
  while(!m.win){tmSet(m);reset();phase='fight';let t=0;
