@@ -162,11 +162,15 @@ const WP={
  ksword:{n:'King Sword',base:'sword',king:1,dmg:5.3,len:46,w:7,mass:1,spin:15,kb:250,hcd:.17,melee:1},
  kscythe:{n:'King Scythe',base:'scythe',king:1,dmg:17.4,len:76,w:13,mass:1.3,spin:3.4,kb:450,hcd:.46,ls:.6,melee:1}
 };
+const vs=(w,e)=>(e.w.melee?w.am:w.ar)||1;
 const SPELL={ice:'#5ec8ff',fire:'#ff7a1a',heal:'#2fbf71'};
 const RAY=['#5dff9a','#e4ff5c','#ffb347'],RAYSP=560;
 function nextSpell(b){if(!b.bag.length)b.bag=Object.keys(SPELL);return b.bag.splice(Math.random()*b.bag.length|0,1)[0]}
 const KEYS=Object.keys(WP),TKEYS=KEYS.filter(k=>!WP[k].king),C={};
 let balls=[],arrows=[],bombs=[],parts=[],texts=[],rings=[],tracers=[],cans=[];
+const DEF={dagger:1.04,lance:0.99,bow:1.01,bomb:0.95,cannon:0.97,xbow:0.96,staff:0.99,whisk:1.01,ray:0.99,mace:0.95,spear:0.99,lasso:0.96,boomer:1.02,flame:1.01,shuriken:0.99};for(const k in DEF)WP[k].def=DEF[k];
+// season 4 balance: damage multipliers vs melee (am) and ranged (ar)
+Object.assign(WP.hammer,{am:.94,ar:.94});Object.assign(WP.boomer,{am:.99,ar:.76});Object.assign(WP.flame,{am:.43,ar:1.15});Object.assign(WP.shuriken,{am:.53,ar:1.07});Object.assign(WP.turret,{am:1,ar:.87});
 let MODE='solo',forceSolo=false,phase='idle',speed=1,freeze=0,shake=0,koT=0,acc=0,last=0,T=0;
 const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const km=b=>b.w.king&&b.rage,len=b=>b.w.len*(1+.045*b.lvl)*(km(b)?1.12:1),sc=b=>b.s?C.blue:C.red;
@@ -179,7 +183,7 @@ new MutationObserver(theme).observe(document.documentElement,{attributes:true});
 /* ---------- setup ---------- */
 function mk(s,k,hp,x,y){const w=WP[k],m=w.mass;
  return{s,k:w.base||k,kid:k,w,hp,max:hp,x,y,vx:0,vy:0,ax:0,ay:0,m,r:w.rad||10+10*m,ang:rnd(0,6.28),dir:Math.random()<.5?1:-1,aim:0,spin:2,sp:2,
-  hcd:0,ccd:0,hn:0,shock:0,fcd:rnd(.4,.9),ammo:6,ox:0,oy:0,odT:0,sr:rnd(-1,1),cs:0,cT:0,ft:0,bn:0,blastCD:rnd(3,5),dash:0,dashCD:rnd(1,3),lvl:0,rage:false,hurt:0,trail:[],tc:0,str:Math.random()<.5?1:-1,strT:rnd(1,2.5),slow:0,burn:0,bt:0,bd:0,bag:[],spell:'',bm:-1,bk:false,ra:null,mc:0,lz:null,tb:null,fl:0,fb:null}}
+  hcd:0,ccd:0,tq:0,chain:0,hn:0,shock:0,fcd:rnd(.4,.9),ammo:6,ox:0,oy:0,odT:0,sr:rnd(-1,1),cs:0,cT:0,ft:0,bn:0,blastCD:rnd(3,5),dash:0,dashCD:rnd(1,3),lvl:0,rage:false,hurt:0,trail:[],tc:0,str:Math.random()<.5?1:-1,strT:rnd(1,2.5),slow:0,burn:0,bt:0,bd:0,bag:[],spell:'',bm:-1,bk:false,ra:null,mc:0,lz:null,tb:null,fl:0,fb:null}}
 function reset(){
  const hp=clamp(Math.round(+$('hp').value)||100,10,999);$('hp').value=hp;const hb=MODE==='solo'||forceSolo||(TM&&TM.live)?hp:clamp(Math.round(+$('hp2').value)||100,10,999);if(hb!==hp||MODE!=='solo'&&!forceSolo&&!(TM&&TM.live))$('hp2').value=hb;
  if(MODE==='solo'||forceSolo||(TM&&TM.live))balls=[mk(0,$('wr').value,hp,100,120),mk(1,$('wb').value,hp,300,360)];
@@ -215,7 +219,9 @@ function fx(dt){for(const L of[parts,texts,rings,tracers,cans])for(let i=L.lengt
 /* ---------- damage ---------- */
 function hurt(v,d,kx,ky,col,px,py){
  if(phase!=='fight'||v.hp<=0)return;
- if(km(v)){d*=.7;kx*=.5;ky*=.5}
+ if(v.k==='boomer'&&d>=2)v.chain=0;
+ if(v.k==='shuriken'&&v.tq<=0&&d>=2&&!(v.shock>0)&&!v.tb){const o=near(v.s,v.x,v.y),dx=o.x-v.x,dy=o.y-v.y,l=Math.hypot(dx,dy)||1,m=o.r+v.r+60;v.tq=9;spark(v.x,v.y,14,'#c08a4e',180);ring(v.x,v.y,4,v.r+14,.3,'#c08a4e');v.x=clamp(o.x+dx/l*m,v.r,W-v.r);v.y=clamp(o.y+dy/l*m,v.r,H-v.r);v.fcd=.3;return}
+ d*=v.w.def||1;if(km(v)){d*=.7;kx*=.5;ky*=.5}
  v.hp=Math.max(0,v.hp-d);v.hurt=.12;v.vx+=kx/Math.sqrt(v.m);v.vy+=ky/Math.sqrt(v.m);
  spark(px,py,Math.ceil(4+d),col,200);spark(px,py,3,'#fff',260);
  texts.push({x:px+rnd(-8,8),y:v.y-v.r-4,l:.9,m:.9,t:d.toFixed(1),c:col,s:12+Math.min(10,d)});
@@ -256,17 +262,20 @@ function fire(b,e,d,rm,dt){
   b.shot=best+b.sr*(bm<0?.09:.06);
   if(b.ra===null)b.ra=b.shot;b.ra+=clamp(ad(b.shot,b.ra),-10*dt,10*dt);b.aim=b.ra}
  if(b.k==='flame'){const q=Math.atan2(e.y-b.y,e.x-b.x),df=()=>Math.atan2(Math.sin(q-b.ra),Math.cos(q-b.ra));if(b.ra===null)b.ra=q;b.ra+=clamp(df(),-2.6*dt,2.6*dt);b.aim=b.ra;b.fcd-=dt*rm;
+  if(b.tq<=0&&e.hp>0&&d-b.r-e.r<30){b.tq=4;const c=Math.cos(q),n=Math.sin(q);hurt(e,3*vs(b.w,e),c*200,n*200,sc(b),e.x,e.y);b.vx-=c*550;b.vy-=n*550;spark(b.x+c*b.r,b.y+n*b.r,22,'#ff7a1a',300);ring(b.x,b.y,b.r,b.r+30,.25,'#ffb020')}
+  if(b.tq<=0&&e.hp>0&&d-b.r-e.r>170){b.tq=4;b.vx+=Math.cos(q)*600;b.vy+=Math.sin(q)*600;spark(b.x-Math.cos(q)*b.r,b.y-Math.sin(q)*b.r,22,'#ff7a1a',300)}
   if(d-b.r-e.r>125||e.hp<=0)return;
   for(let i=0;i<2;i++)if(Math.random()<dt*55){const a=b.ra+rnd(-.22,.22),v=rnd(620,780),l=rnd(.22,.32);parts.push({x:b.x+Math.cos(b.ra)*(b.r+32),y:b.y+Math.sin(b.ra)*(b.r+32),vx:Math.cos(a)*v,vy:Math.sin(a)*v,l,m:l,c:['#ff7a1a','#ffb020','#ff4d1a'][i+Math.random()*2|0],s:rnd(2.5,5.5)})}
-  if(b.fcd<=0){b.fcd=b.w.rate;if(Math.abs(df())<.25+Math.atan(e.r/d)){hurt(e,b.w.dmg*rm,Math.cos(b.ra)*b.w.kb,Math.sin(b.ra)*b.w.kb,sc(b),e.x,e.y);if(!(e.burn>0))e.bt=.5;e.burn=1.5;e.bd=1}}
+  if(b.fcd<=0){b.fcd=b.w.rate;if(Math.abs(df())<.25+Math.atan(e.r/d)){hurt(e,b.w.dmg*rm*vs(b.w,e),Math.cos(b.ra)*b.w.kb,Math.sin(b.ra)*b.w.kb,sc(b),e.x,e.y);if(!(e.burn>0))e.bt=.5;e.burn=1.5;e.bd=vs(b.w,e)}}
   return}
  if(b.k==='boomer'&&arrows.some(q=>q.rang&&q.o===b))return;
  b.fcd-=dt*rm;
  if(b.fcd>0){if(b.k==='cannon'&&!b.cs&&b.fcd<.5&&Math.random()<dt*90){const c=Math.cos(b.aim),s=Math.sin(b.aim);spark(b.x+c*(b.r+2)+s*8,b.y+s*(b.r+2)-c*8,1,'#ffb020',110)}return}
- if(b.k==='boomer'){const[x,y]=lead(b,e,420),dr=Math.random()<.5?1:-1,h=Math.atan2(y-b.y,x-b.x)-dr*.35;b.fcd=b.w.rate;arrows.push({x:b.x+Math.cos(h)*(b.r+8),y:b.y+Math.sin(h)*(b.r+8),vx:Math.cos(h)*640,vy:Math.sin(h)*640,o:b,dmg:b.w.dmg*rm,dir:dr,t:0,rang:1});return}
+ if(b.k==='boomer'){const[x,y]=lead(b,e,420),dr=Math.random()<.5?1:-1,h=Math.atan2(y-b.y,x-b.x)-dr*.35;b.fcd=b.w.rate;arrows.push({x:b.x+Math.cos(h)*(b.r+8),y:b.y+Math.sin(h)*(b.r+8),vx:Math.cos(h)*640,vy:Math.sin(h)*640,o:b,dmg:b.w.dmg*rm*(1+.08*b.chain),dir:dr,t:0,rang:1});return}
  if(b.k==='shuriken'){const[x,y]=lead(b,e,430),h=Math.atan2(y-b.y,x-b.x);b.aim=h;b.fcd=b.w.rate;for(const q of[-.18,0,.18]){const c=Math.cos(h+q),s=Math.sin(h+q);arrows.push({x:b.x+c*(b.r+8),y:b.y+s*(b.r+8),vx:c*430,vy:s*430,o:b,dmg:b.w.dmg*rm,kb:b.w.kb,t:0,star:1})}return}
  if(b.k==='turret'){let u=b.tur;if(!u||(u.l-=dt)<=0){u=b.tur={x:b.x,y:b.y,l:6,cd:.5,a:b.aim};ring(u.x,u.y,6,26,.3,sc(b));b.fcd=0;return}
-  u.a=Math.atan2(e.y-u.y,e.x-u.x);u.cd-=dt*rm;b.fcd=0;if(u.cd<=0){u.cd=b.w.rate;const c=Math.cos(u.a),s=Math.sin(u.a);arrows.push({x:u.x+c*18,y:u.y+s*18,vx:c*420,vy:s*420,o:b,dmg:b.w.dmg*rm,kb:b.w.kb,t:0,slug:1})}return}
+  if(b.tq<=0&&(d-b.r-e.r<60||b.hurt>0)&&Math.hypot(u.x-b.x,u.y-b.y)>60){b.tq=4;tracers.push({x1:b.x,y1:b.y,x2:u.x,y2:u.y,l:.18,m:.18,c:sc(b)});const x=b.x,y=b.y;b.x=u.x;b.y=u.y;u.x=x;u.y=y;ring(b.x,b.y,b.r,b.r+22,.25,sc(b));ring(u.x,u.y,6,26,.25,sc(b))}
+  u.a=Math.atan2(e.y-u.y,e.x-u.x);u.cd-=dt*rm;b.fcd=0;if(u.cd<=0){u.cd=b.w.rate;const c=Math.cos(u.a),s=Math.sin(u.a);arrows.push({x:u.x+c*18,y:u.y+s*18,vx:c*420,vy:s*420,o:b,dmg:b.w.dmg*rm,kb:b.w.kb,t:0,slug:1});spark(u.x+c*18,u.y+s*18,3,'#ffd36b',120)}return}
  if(b.k==='lasso'){
   if(d>250||e.cs||e.tb||arrows.some(q=>q.lasso&&q.o===b)){b.fcd=0;return}
   const[px,py]=lead(b,e,520),a=Math.atan2(py-b.y,px-b.x)+rnd(-.06,.06),c=Math.cos(a),s=Math.sin(a);
@@ -378,7 +387,7 @@ function move(b,dt){
    dspark(wx,wy,18,LR.c,na,360,.9);dspark(wx,wy,10,sc(o),na,300,1);dspark(wx,wy,8,'#fff',na,420,.5);ring(wx,wy,4,48,.3,LR.c)}
   shake=Math.min(16,shake+9);freeze=Math.max(freeze,.09)}
  if(hv>430&&b.cs!==2)hurt(b,Math.min(2,(hv-430)*.008),0,0,'#e0a100',b.x,b.y);
- b.hcd-=dt;b.ccd-=dt;b.hurt-=dt;b.dash-=dt;b.fl-=dt;
+ b.tq-=dt;b.hcd-=dt;b.ccd-=dt;b.hurt-=dt;b.dash-=dt;b.fl-=dt;
  b.sp+=(b.spin-b.sp)*Math.min(1,dt*8);
  b.ang+=b.dir*b.sp*(b.rage?(b.w.king?1.5:1.3):1)*(b.slow>0?.5:1)*(b.shock>0?0:1)*dt;
  b.slow-=dt;b.shock-=dt;if(b.burn>0){b.burn-=dt;if((b.bt-=dt)<=0){b.bt=.5;hurt(b,b.bd,0,0,SPELL.fire,b.x,b.y)}}
@@ -395,11 +404,13 @@ function collide(a,b){
   const cx=a.x+nx*a.r,cy=a.y+ny*a.r;
   if(vn>300&&a.s!==b.s){const dm=Math.min(2.5,(vn-300)*.01);hurt(a,dm,0,0,'#e0a100',cx,cy);hurt(b,dm,0,0,'#e0a100',cx,cy)}}
 }
+function homer(h,o,nx,ny){h.tq=5;h.slow=2.5;h.hcd=2;o.dash=.6;o.fl=.8;o.fb=h;o.vx+=nx*850;o.vy+=ny*850;ring(o.x,o.y,o.r,o.r+40,.35,'#ffd36b');spark(o.x,o.y,18,'#fff',340);shake=Math.min(16,shake+7);freeze=Math.max(freeze,.12)}
 function clash(a,b){
  if(a.s===b.s||a.hp<=0||b.hp<=0||!a.w.melee||!b.w.melee||a.ccd>0||b.ccd>0||a.shock>0||b.shock>0)return;
  const p=inter(tip(a),tip(b));if(!p)return;
  a.dir*=-1;b.dir*=-1;a.ccd=b.ccd=.35;a.hcd=Math.max(a.hcd,.2);b.hcd=Math.max(b.hcd,.2);
  const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1,nx=dx/l,ny=dy/l;
+ if(a.k==='hammer'&&a.tq<=0)homer(a,b,nx,ny);else if(b.k==='hammer'&&b.tq<=0)homer(b,a,-nx,-ny);
  a.vx-=nx*260/a.m;a.vy-=ny*260/a.m;b.vx+=nx*260/b.m;b.vy+=ny*260/b.m;
  spark(p[0],p[1],16,'#ffd36b',300);ring(p[0],p[1],4,26,.25,'#ffd36b');shake=Math.min(14,shake+3);freeze=Math.max(freeze,.05);
 }
@@ -412,10 +423,11 @@ function strike(a,e){
  if(d>e.r+a.w.w/2)return;
  const zap=a.k==='hammer'&&++a.hn%3===0;
  const hd=a.k!=='spear'||Math.hypot(qx-a.x,qy-a.y)>=a.r+len(a)*.62;
- const rm=a.rage?(a.w.king?1.7:1.3):1,dmg=(a.k==='mace'?a.w.dmg*(.12+.88*a.mc):a.w.dmg)*(hd?1:a.w.sh)*(1+.08*a.lvl)*rm*(zap?1.7:1),dx=e.x-a.x,dy=e.y-a.y,l=Math.hypot(dx,dy)||1,nx=dx/l,ny=dy/l;
+ const rm=a.rage?(a.w.king?1.7:1.3):1,dmg=(a.k==='mace'?a.w.dmg*(.12+.88*a.mc):a.w.dmg)*(hd?1:a.w.sh)*(1+.08*a.lvl)*rm*(zap?1.7:1)*vs(a.w,e),dx=e.x-a.x,dy=e.y-a.y,l=Math.hypot(dx,dy)||1,nx=dx/l,ny=dy/l;
  const kb=(a.k==='mace'?a.w.kb*(.4+.6*a.mc):a.w.kb)*(hd?1:.5);a.hcd=a.w.hcd*(km(a)?.8:1);a.vx-=nx*kb*.12/a.m;a.vy-=ny*kb*.12/a.m;
  const dealt=Math.min(dmg,e.hp);hurt(e,dmg,nx*kb,ny*kb,sc(a),qx,qy);
  const ls=(a.w.ls||0)+(km(a)?.25:0);if(ls&&a.hp>0){const g=Math.min(a.max-a.hp,dealt*ls);if(g>.05){a.hp+=g;if(!a.w.king)a.rage=a.hp<a.max*.5;texts.push({x:a.x+rnd(-8,8),y:a.y-a.r-4,l:.9,m:.9,t:'+'+g.toFixed(1),c:'#2fbf71',s:14});hud()}}
+ if(a.k==='hammer'&&a.tq<=0)homer(a,e,nx,ny);
  if(a.k==='hammer'){const col=zap?'#4fc3ff':'#ffd36b';spark(qx,qy,zap?24:7,col,zap?360:200);ring(qx,qy,6,zap?60:22,zap?.4:.2,col);if(zap){e.shock=1;if(e.cs){e.cs=0;e.blastCD=3}spark(e.x,e.y,16,'#fff',260);shake=Math.min(16,shake+5);freeze=Math.max(freeze,.08)}}
  if(a.k==='whisk')spark(qx,qy,5,'#ffd36b',170);
  if(a.k==='spear'){if(hd){ring(qx,qy,4,22,.22,'#fff');spark(qx,qy,8,'#ffd36b',240)}else spark(qx,qy,3,'#9aa0ad',120)}
@@ -430,6 +442,8 @@ function boom(m,e){
 }
 function proj(dt){
  for(let i=arrows.length-1;i>=0;i--){const a=arrows[i],e=near(a.o.s,a.x,a.y);
+  if(e.k==='hammer'&&e.tq<=0&&!(e.shock>0)&&e.hp>0&&!a.rang&&!a.lasso&&a.o!==e){const dx=a.x-e.x,dy=a.y-e.y,q=Math.atan2(dy,dx)-e.ang;
+   if(Math.hypot(dx,dy)<e.r+len(e)+10&&Math.abs(Math.atan2(Math.sin(q),Math.cos(q)))<1){e.tq=1.5;a.o=e;a.vx*=-1.4;a.vy*=-1.4;a.t=0;ring(a.x,a.y,4,30,.25,'#ffd36b');spark(a.x,a.y,10,'#fff',260);freeze=Math.max(freeze,.06)}}
   if(a.lasso){a.x+=a.vx*dt;a.y+=a.vy*dt;a.t+=dt;const o=a.o;
    if(e.hp>0&&o.hp>0&&!e.cs&&!o.lz&&!e.tb&&Math.hypot(e.x-a.x,e.y-a.y)<e.r+9){lcatch(o,e);arrows.splice(i,1)}
    else if(a.t>.5||a.x<0||a.x>W||a.y<0||a.y>H||o.hp<=0){const px=clamp(a.x,0,W),py=clamp(a.y,0,H);spark(px,py,7,LR.c,110);ring(px,py,3,16,.2,sc(o));arrows.splice(i,1)}
@@ -439,15 +453,15 @@ function proj(dt){
    if(a.t<.65){h=Math.atan2(a.vy,a.vx)+a.dir*1.1*dt;v=640*(1-a.t/.65)+1}
    else{if(!a.back){a.back=1;a.hit=0}h=Math.atan2(o.y-a.y,o.x-a.x);v=Math.min(620,1000*(a.t-.65))+1}
    a.vx=Math.cos(h)*v;a.vy=Math.sin(h)*v;a.x=clamp(a.x+a.vx*dt,6,W-6);a.y=clamp(a.y+a.vy*dt,6,H-6);
-   if(!a.hit&&e.hp>0&&Math.hypot(e.x-a.x,e.y-a.y)<e.r+15){a.hit=1;hurt(e,a.dmg,a.vx/v*o.w.kb,a.vy/v*o.w.kb,sc(o),a.x,a.y);spark(a.x,a.y,8,'#ffd36b',220)}
-   if(o.hp<=0||a.back&&Math.hypot(o.x-a.x,o.y-a.y)<o.r+8||a.t>3)arrows.splice(i,1);
+   if(!a.hit&&e.hp>0&&Math.hypot(e.x-a.x,e.y-a.y)<e.r+15){a.hit=1;ring(a.x,a.y,4,28,.25,'#ffd36b');hurt(e,a.dmg*vs(o.w,e),a.vx/v*o.w.kb,a.vy/v*o.w.kb,sc(o),a.x,a.y);spark(a.x,a.y,8,'#ffd36b',220)}
+   if(o.hp<=0||a.back&&Math.hypot(o.x-a.x,o.y-a.y)<o.r+8||a.t>3){if(a.back&&o.hp>0&&a.t<=3){o.chain=Math.min(3,o.chain+1);o.fcd=.35;ring(o.x,o.y,o.r,o.r+18,.25,sc(o))}arrows.splice(i,1)}
    continue}
   if(a.el&&a.t<.7){const h=Math.atan2(a.vy,a.vx),q=Math.atan2(e.y-a.y,e.x-a.x)-h,n=h+clamp(Math.atan2(Math.sin(q),Math.cos(q)),-1.6*dt,1.6*dt),v=Math.hypot(a.vx,a.vy);a.vx=Math.cos(n)*v;a.vy=Math.sin(n)*v}
   a.x+=a.vx*dt;a.y+=a.vy*dt;a.t+=dt;if(a.rad&&Math.random()<dt*80)spark(a.x,a.y,1,'#9aa0ad',30);
   if(a.ray){let hit=0;if(a.x<0){a.x=-a.x;a.vx=-a.vx;hit=1}else if(a.x>W){a.x=2*W-a.x;a.vx=-a.vx;hit=1}if(a.y<0){a.y=-a.y;a.vy=-a.vy;hit=1}else if(a.y>H){a.y=2*H-a.y;a.vy=-a.vy;hit=1}
    if(hit){if(++a.bn>2){spark(a.x,a.y,6,RAY[2],160);arrows.splice(i,1);continue}a.dmg*=1.3;spark(a.x,a.y,8,RAY[a.bn],220);ring(a.x,a.y,3,16,.2,RAY[a.bn])}
    else if(Math.random()<dt*50)spark(a.x,a.y,1,RAY[a.bn],30)}
-  if(Math.hypot(e.x-a.x,e.y-a.y)<e.r+(a.rad||(a.ray?5:a.el?6:3))&&e.hp>0){const l=Math.hypot(a.vx,a.vy);hurt(e,a.dmg,a.vx/l*(a.kb||90),a.vy/l*(a.kb||90),sc(a.o),a.x,a.y);if(a.big){ring(a.x,a.y,4,36,.3,'#ffd36b');spark(a.x,a.y,8,'#fff',320);shake=Math.min(14,shake+4)}if(a.el){ring(a.x,a.y,4,30,.3,SPELL[a.el]);spark(a.x,a.y,7,SPELL[a.el],220)}if(a.ray){const rc=RAY[Math.min(2,a.bn)];ring(a.x,a.y,4,24,.28,rc);spark(a.x,a.y,8,rc,260)}if(a.el==='ice')e.slow=2;if(a.el==='fire'){e.burn=2.55;e.bt=.5;e.bd=a.dmg*.25}arrows.splice(i,1)}
+  if(Math.hypot(e.x-a.x,e.y-a.y)<e.r+(a.rad||(a.ray?5:a.el?6:3))&&e.hp>0){const l=Math.hypot(a.vx,a.vy);if(a.star||a.slug){ring(a.x,a.y,3,18,.2,sc(a.o));spark(a.x,a.y,4,'#fff',180)}hurt(e,a.dmg*vs(a.o.w,e),a.vx/l*(a.kb||90),a.vy/l*(a.kb||90),sc(a.o),a.x,a.y);if(a.big){ring(a.x,a.y,4,36,.3,'#ffd36b');spark(a.x,a.y,8,'#fff',320);shake=Math.min(14,shake+4)}if(a.el){ring(a.x,a.y,4,30,.3,SPELL[a.el]);spark(a.x,a.y,7,SPELL[a.el],220)}if(a.ray){const rc=RAY[Math.min(2,a.bn)];ring(a.x,a.y,4,24,.28,rc);spark(a.x,a.y,8,rc,260)}if(a.el==='ice')e.slow=2;if(a.el==='fire'){e.burn=2.55;e.bt=.5;e.bd=a.dmg*.25}arrows.splice(i,1)}
   else if(a.x<0||a.x>W||a.y<0||a.y>H||a.t>(a.ray?2.2:1.5)){spark(clamp(a.x,0,W),clamp(a.y,0,H),3,C.steel,100);arrows.splice(i,1)}}
  for(let i=bombs.length-1;i>=0;i--){const m=bombs[i],e=near(m.o.s,m.x,m.y);m.t+=dt;m.x+=m.vx*dt;m.y+=m.vy*dt;
   if(m.x<6||m.x>W-6){m.vx*=-.6;m.x=clamp(m.x,6,W-6)}
@@ -625,6 +639,8 @@ function wdraw(b){
   ctx.lineWidth=1.5;ctx.strokeStyle='rgba(0,0,0,.4)';ctx.fillStyle=sc(b);dot(0,3,5);ctx.stroke();
  }else if(b.k==='hammer'){
   const hx=r+L-9,n=b.hn%3;
+  if(b.tq<=0){ctx.save();ctx.strokeStyle='#ffb020';ctx.lineWidth=3;ctx.beginPath();ctx.arc(hx,0,22,0,7);ctx.stroke();ctx.restore()}
+  ctx.save();ctx.strokeStyle=n===2?'rgba(79,195,255,.45)':'rgba(255,176,32,.35)';ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();if(b.dir>0)ctx.arc(0,0,hx,-.8,0);else ctx.arc(0,0,hx,0,.8);ctx.stroke();ctx.restore();
   part('#6b4a2b',r-4,-3,hx-8,-3,hx-8,3,r-4,3);
   for(let i=0;i<4;i++)part(sc(b),r+2+i*5,-3.8,r+5+i*5,-3.8,r+4+i*5,3.8,r+1+i*5,3.8);
   ctx.fillStyle='#3a4152';dot(r-4,0,4);ctx.stroke();
@@ -878,15 +894,15 @@ spear:{t:'The pointer',d:'A long, quick thruster that rewards good spacing. The 
 lasso:{t:'The rodeo',d:'Ropes a foe, reels them in, whirls them overhead like a hammer throw, then lets go into a wall.',
  m:['Throws a loop at 520 px/s that flies up to 0.5s, reaching about 260 px. It catches the first enemy it touches for 1.2 damage. A miss costs a 2.4s cooldown.','Once caught, the foe is reeled in at 520 px/s until about 46 px of rope is left.','Then it swings the foe around its body, on a loose, wandering path instead of a clean circle, spinning faster from 3.5 to 12 rad/s over 0.9s. It lets go when the foe heads for a wall within 300 px (after at least 0.9s), or at 2.2s at the latest.','The release flings the foe 30% faster than the swing itself, up to about 1400 px/s (faster for big foes or in rage). Hitting the wall deals 6.6 damage (50% to 120% depending on speed), plus the usual wall slam, and leaves the foe dizzy at 45% speed for 1.2s.','A roped foe cannot fire, cast or launch, but melee weapons can still strike the lasso user if their reach is long enough. The rope snaps if the foe gets more than 380 px away.','The lasso user stands still while the rope is out. Rage makes the pull and the swing 30% faster.','Peak DPS counts one full rope cycle (about 4.6s): catch, slam and wall hit, then the cooldown.']},
 hammer:{t:'The conductor',d:'A heavy hammer that charges up and releases electricity on every third hit.',
- m:['Normal hits deal 9.9 damage with 400 knockback.','Every third hit is electric and deals 1.7x damage. The hammer head crackles when it is charged.','An electric hit stuns the enemy for 1s: they can’t move or attack, and a cannon charge is interrupted.']},
+ m:['Normal hits deal 9.9 damage with 400 knockback.','Every third hit is electric and deals 1.7x damage. The hammer head crackles when it is charged.','An electric hit stuns the enemy for 1s: they can’t move or attack, and a cannon charge is interrupted.','Every 5s, bats an enemy or their blade away so they slam into a wall for extra damage. Also bats shots back when the head faces them.','Drawback: after batting an enemy or blade away it is winded for 2.5s. It moves and spins slower and cannot hit for 2s.']},
 boomer:{t:'The returner',d:'A thrown boomerang that curves out and comes back, so it can hit twice.',
- m:['Deals 11 damage on the way out and again on the way back.','Reaches about 240 px before turning around.','The next throw starts 0.6s after it is caught.']},
+ m:['Deals 11 damage on the way out and again on the way back.','Reaches about 240 px before turning around.','The next throw starts 0.6s after it is caught.','A caught boomerang is rethrown faster, +8% damage per catch up to 3. Taking a hit resets the chain.']},
 flame:{t:'The burner',d:'A short-range stream of fire that sets the enemy alight.',
- m:['Hits for 2.2 damage every 0.2s while the enemy is in the flames.','Burns for 1 damage every 0.5s, lasting 1.5s after the last hit.','The nozzle turns slowly, so fast enemies can slip out of the stream.']},
+ m:['Hits for 2.2 damage every 0.2s while the enemy is in the flames.','Burns for 1 damage every 0.5s, lasting 1.5s after the last hit.','The nozzle turns slowly, so fast enemies can slip out of the stream.','Jumps in on a far enemy, or blasts a close one and recoils away (4s cooldown).']},
 shuriken:{t:'The spread',d:'Throws three stars in a fan, strongest up close.',
- m:['Each star deals 2.05 damage.','Throws every 0.8s.','At close range all three can hit at once.']},
+ m:['Each star deals 2.05 damage.','Throws every 0.8s.','At close range all three can hit at once.','Dodges a hit, reappears behind the attacker and throws right back (9s cooldown).']},
 turret:{t:'The builder',d:'Sets down a turret that does the shooting while its owner keeps away.',
- m:['The turret fires every 0.5s for 5.6 damage.','A new turret replaces the old one every 6s, where the owner is standing.','Stunning the owner also pauses the turret.']},
+ m:['The turret fires every 0.5s for 5.6 damage.','A new turret replaces the old one every 6s, where the owner is standing.','Stunning the owner also pauses the turret.','When crowded or hit, trades places with the turret (4s cooldown).']},
 ksword:{t:'The crowned blade',d:'The Season 1 Sword reforged in gold for the BFAEC Tournament League winners. Same growing blade, but it hits harder and reaches further.',
  m:['An upgraded Sword (Season 1): 5.3 damage per hit instead of 4.4, with a 46 px blade and a 0.17s hit cooldown.','Grows like the Sword: every hit adds a level (max 14), scaled to the enemy\u2019s max HP, for +4.5% length and +8% damage each.','Spins at 15 rad/s and holds a middle distance, and clashes with other melee blades.','Golden blade and a crown on the ball. Golden sparks fly on every hit.','King Mode: below 50% HP it turns golden and replaces the normal rage with +70% damage, +50% speed and spin, 20% faster hits, +12% reach, 30% less damage taken, half knockback taken and +25% lifesteal. Once it starts, healing never ends it.','Tournament League Winners are not allowed in tournaments.']},
 kscythe:{t:'The crowned reaper',d:'The Season 2 Scythe in solid gold for the BFAEC Tournament League winners. It hits harder, cuts quicker and heals more.',
@@ -899,7 +915,7 @@ const PW=400,PH=220,pv=$('pv');pv.width=PW*dpr;pv.height=PH*dpr;
 $('tabs').innerHTML=KEYS.map(k=>'<button data-k="'+k+'">'+WP[k].n+'</button>').join('');
 function show(k){cur=k;const w=WP[k],a=AL[k],v=sv(k);
  $('an').textContent=w.n;$('at').textContent=a.t;$('ad').textContent=a.d;
- $('ac').innerHTML=[w.melee?'Melee':'Ranged',Object.keys(SEASONS).find(n=>SEASONS[n].includes(k)),'Mass '+w.mass,'Body radius '+(w.rad||10+10*w.mass),(w.melee?'Hit cooldown ':'Fire interval ')+(w.hcd||w.rate)+'s'].map(x=>'<span>'+x+'</span>').join('');
+ $('ac').innerHTML=[w.melee?'Melee':'Ranged',Object.keys(SEASONS).find(n=>SEASONS[n].includes(k)),'Mass '+w.mass,'Body radius '+(w.rad||10+10*w.mass),(w.melee?'Hit cooldown ':'Fire interval ')+(w.hcd||w.rate)+'s'].concat(w.am?['Damage to melee ×'+w.am,'Damage to ranged ×'+w.ar]:[]).concat(w.def?['Damage taken ×'+w.def]:[]).map(x=>'<span>'+x+'</span>').join('');
  $('as').innerHTML=STAT.map(([n,f,mx,u])=>'<div class="sr"><span>'+n+'</span><div class="sb"><i style="width:'+Math.min(100,Math.abs(v[f])/mx*100)+'%"></i></div><b>'+(f==='kb'&&v[f]<0?'Pull '+-v[f]:v[f]+u)+'</b></div>').join('');
  $('am').innerHTML=a.m.map(x=>'<li>'+x+'</li>').join('');
  [...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.k===k));
